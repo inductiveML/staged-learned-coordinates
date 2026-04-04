@@ -7,7 +7,7 @@
 
 ## Held-out validation
 
-- Recover or regenerate the missing `continuous_heldout_pack_*` artifact directory.
+- Run or recover the held-out pack benchmark.
 - Replace the placeholder held-out table and figure with the actual `heldout_comparison.csv` and `heldout_default_decision.json` outputs.
 - Revisit the abstract and main-results section once held-out numbers are available.
 

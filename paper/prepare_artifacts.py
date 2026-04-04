@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import argparse
+import json
+from dataclasses import dataclass
 from pathlib import Path
 import math
-import textwrap
+from typing import Any, Sequence
 
 import matplotlib
 
@@ -19,29 +22,273 @@ GENERATED_DIR = PAPER_DIR / "generated"
 TABLES_DIR = GENERATED_DIR / "tables"
 FIGURES_DIR = GENERATED_DIR / "figures"
 
-SYNTHETIC_DIR = RESULTS_DIR / "learned_coordinates_seed42_20260331_110735"
-PROBABILITY_DIR = RESULTS_DIR / "continuous_benchmark_full" / "probability"
-SINGLE_SCALE_DIR = RESULTS_DIR / "continuous_benchmark_full" / "single_scale"
-STAGED_FULL_DIR = RESULTS_DIR / "continuous_staged_dual_branch_full"
-STAGED_TAIL_DIR = RESULTS_DIR / "continuous_staged_dual_branch_tail"
-BRANCH_UNION_DIR = RESULTS_DIR / "continuous_branch_union_full"
-SCALAR_GATE_DIR = RESULTS_DIR / "continuous_regime_gate_full"
-MIXED_NUMERIC_DIR = RESULTS_DIR / "real_datasets_20260331_120311"
-MIXED_ATLAS_DIR = RESULTS_DIR / "real_datasets_20260331_151253"
+SYNTHETIC_REQUIRED = (
+    "summary_metrics_aggregate.csv",
+    "tradeoff_curves_aggregate.csv",
+)
+BENCHMARK_ARM_REQUIRED = (
+    "summary_table.csv",
+    "tradeoff_curves_aggregate.csv",
+    "rescore/target_sensitivity_aggregate.csv",
+    "rescore/curve_area_aggregate.csv",
+)
+STAGED_REQUIRED = (
+    "summary_table.csv",
+    "tradeoff_curves_aggregate.csv",
+    "staged_dual_branch_comparison.csv",
+    "rescore/target_sensitivity_aggregate.csv",
+    "rescore/curve_area_aggregate.csv",
+)
+BRANCH_UNION_REQUIRED = (
+    "aggregate_analysis.csv",
+    "feature_family_gain_share_aggregate.csv",
+    "objective_branch_union_comparison.csv",
+    "rescore/target_sensitivity_aggregate.csv",
+    "rescore/curve_area_aggregate.csv",
+)
+SCALAR_GATE_REQUIRED = (
+    "aggregate_analysis.csv",
+    "rescore/target_sensitivity_aggregate.csv",
+)
+REAL_RUN_REQUIRED = (
+    "summary_table.csv",
+    "run_config.json",
+    "rescore/target_sensitivity_aggregate.csv",
+    "rescore/curve_area_aggregate.csv",
+)
 
-APPEND_RUNS = [
-    RESULTS_DIR / "real_datasets_20260331_000634",
-    RESULTS_DIR / "real_datasets_20260331_001541",
-    RESULTS_DIR / "real_datasets_20260331_002059",
-]
-DEVELOPMENT_RUNS = [
-    RESULTS_DIR / "real_datasets_20260331_111213",
-    RESULTS_DIR / "real_datasets_20260331_121514",
-    RESULTS_DIR / "real_datasets_20260331_125003",
-    RESULTS_DIR / "real_datasets_20260331_odecomp_probability",
-    RESULTS_DIR / "real_datasets_20260331_odecomp_single_scale",
-    RESULTS_DIR / "real_datasets_20260331_odecomp_light_multiscale",
-]
+
+@dataclass(frozen=True)
+class ArtifactInputs:
+    synthetic_dir: Path
+    probability_dir: Path
+    single_scale_dir: Path
+    staged_full_dir: Path
+    staged_tail_dir: Path
+    branch_union_dir: Path
+    scalar_gate_dir: Path
+    mixed_numeric_dir: Path
+    mixed_atlas_dir: Path
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Regenerate paper tables and figures from local experiment runs.")
+    parser.add_argument("--results-root", type=str, default=str(RESULTS_DIR))
+    parser.add_argument("--synthetic-dir", type=str, default=None)
+    parser.add_argument("--continuous-benchmark-dir", type=str, default=None)
+    parser.add_argument("--probability-dir", type=str, default=None)
+    parser.add_argument("--single-scale-dir", type=str, default=None)
+    parser.add_argument("--staged-full-dir", type=str, default=None)
+    parser.add_argument("--staged-tail-dir", type=str, default=None)
+    parser.add_argument("--branch-union-dir", type=str, default=None)
+    parser.add_argument("--scalar-gate-dir", type=str, default=None)
+    parser.add_argument("--mixed-numeric-dir", type=str, default=None)
+    parser.add_argument("--mixed-atlas-dir", type=str, default=None)
+    return parser
+
+
+def _resolved_path(path_or_none: str | None) -> Path | None:
+    if not path_or_none:
+        return None
+    return Path(path_or_none).expanduser().resolve()
+
+
+def _display_path(path: Path) -> str:
+    resolved = path.resolve()
+    try:
+        return str(resolved.relative_to(ROOT))
+    except ValueError:
+        return str(resolved)
+
+
+def _display_run_path(path: Path) -> str:
+    resolved = path.resolve()
+    try:
+        return str(resolved.relative_to(RESULTS_DIR.resolve()))
+    except ValueError:
+        return _display_path(path)
+
+
+def _result_dirs(results_root: Path) -> list[Path]:
+    if not results_root.exists():
+        return []
+    return sorted((path for path in results_root.iterdir() if path.is_dir()), key=lambda path: path.name)
+
+
+def _has_required_files(run_dir: Path, relative_paths: Sequence[str]) -> bool:
+    return all((run_dir / relative_path).exists() for relative_path in relative_paths)
+
+
+def _require_files(run_dir: Path, relative_paths: Sequence[str], *, label: str) -> Path:
+    missing = [relative_path for relative_path in relative_paths if not (run_dir / relative_path).exists()]
+    if missing:
+        missing_text = ", ".join(missing)
+        raise FileNotFoundError(f"{label} is missing required files under {_display_path(run_dir)}: {missing_text}")
+    return run_dir
+
+
+def _pick_best_candidate(
+    candidates: Sequence[Path],
+    *,
+    label: str,
+    prefer_tokens: Sequence[str] = (),
+    avoid_tokens: Sequence[str] = (),
+) -> Path:
+    filtered = list(candidates)
+    if avoid_tokens:
+        without_avoid = [path for path in filtered if all(token not in path.name for token in avoid_tokens)]
+        if without_avoid:
+            filtered = without_avoid
+    if not filtered:
+        raise FileNotFoundError(f"Could not resolve {label}. Pass an explicit directory override to paper/prepare_artifacts.py.")
+
+    def sort_key(path: Path) -> tuple[int, float, str]:
+        name = path.name
+        preferred = sum(token in name for token in prefer_tokens)
+        return (preferred, path.stat().st_mtime, name)
+
+    return max(filtered, key=sort_key)
+
+
+def _discover_synthetic_dir(results_root: Path) -> Path:
+    candidates = [
+        path
+        for path in _result_dirs(results_root)
+        if path.name.startswith("learned_coordinates_seed") and _has_required_files(path, SYNTHETIC_REQUIRED)
+    ]
+    return _pick_best_candidate(candidates, label="synthetic run")
+
+
+def _discover_continuous_benchmark_root(results_root: Path) -> Path:
+    candidates = []
+    for path in _result_dirs(results_root):
+        if not path.name.startswith("continuous_benchmark"):
+            continue
+        if _has_required_files(path / "probability", BENCHMARK_ARM_REQUIRED) and _has_required_files(path / "single_scale", BENCHMARK_ARM_REQUIRED):
+            candidates.append(path)
+    return _pick_best_candidate(candidates, label="continuous benchmark run", prefer_tokens=("full",))
+
+
+def _discover_named_run(
+    results_root: Path,
+    *,
+    prefix: str,
+    required_files: Sequence[str],
+    label: str,
+    prefer_tokens: Sequence[str] = (),
+    avoid_tokens: Sequence[str] = (),
+) -> Path:
+    candidates = [
+        path
+        for path in _result_dirs(results_root)
+        if path.name.startswith(prefix) and _has_required_files(path, required_files)
+    ]
+    return _pick_best_candidate(candidates, label=label, prefer_tokens=prefer_tokens, avoid_tokens=avoid_tokens)
+
+
+def _load_run_config(run_dir: Path) -> dict[str, Any]:
+    config_path = run_dir / "run_config.json"
+    if not config_path.exists():
+        return {}
+    return json.loads(config_path.read_text(encoding="utf-8"))
+
+
+def _discover_real_run_by_config(
+    results_root: Path,
+    *,
+    label: str,
+    transform_mode: str,
+    required_datasets: Sequence[str],
+    exact_dataset_match: bool,
+) -> Path:
+    required_dataset_set = set(required_datasets)
+    candidates: list[Path] = []
+    for path in _result_dirs(results_root):
+        if not path.name.startswith("real_datasets_") or not _has_required_files(path, REAL_RUN_REQUIRED):
+            continue
+        config = _load_run_config(path)
+        if config.get("transform_mode") != transform_mode:
+            continue
+        if config.get("categorical_encoding") != "one_hot":
+            continue
+        dataset_values = config.get("datasets", [])
+        if not isinstance(dataset_values, list):
+            continue
+        dataset_set = {str(dataset) for dataset in dataset_values}
+        if exact_dataset_match:
+            if dataset_set != required_dataset_set:
+                continue
+        elif not required_dataset_set.issubset(dataset_set):
+            continue
+        candidates.append(path)
+    return _pick_best_candidate(candidates, label=label)
+
+
+def resolve_artifact_inputs(args: argparse.Namespace) -> ArtifactInputs:
+    results_root = Path(args.results_root).expanduser().resolve()
+    synthetic_dir = _resolved_path(args.synthetic_dir) or _discover_synthetic_dir(results_root)
+
+    benchmark_root = _resolved_path(args.continuous_benchmark_dir)
+    if benchmark_root is None and (args.probability_dir is None or args.single_scale_dir is None):
+        benchmark_root = _discover_continuous_benchmark_root(results_root)
+    probability_dir = _resolved_path(args.probability_dir) or (benchmark_root / "probability")
+    single_scale_dir = _resolved_path(args.single_scale_dir) or (benchmark_root / "single_scale")
+
+    staged_full_dir = _resolved_path(args.staged_full_dir) or _discover_named_run(
+        results_root,
+        prefix="continuous_staged_dual_branch_",
+        required_files=STAGED_REQUIRED,
+        label="staged full run",
+        prefer_tokens=("full",),
+        avoid_tokens=("tail",),
+    )
+    staged_tail_dir = _resolved_path(args.staged_tail_dir) or _discover_named_run(
+        results_root,
+        prefix="continuous_staged_dual_branch_",
+        required_files=STAGED_REQUIRED,
+        label="staged tail run",
+        prefer_tokens=("tail",),
+    )
+    branch_union_dir = _resolved_path(args.branch_union_dir) or _discover_named_run(
+        results_root,
+        prefix="continuous_branch_union_",
+        required_files=BRANCH_UNION_REQUIRED,
+        label="branch union run",
+        prefer_tokens=("full",),
+    )
+    scalar_gate_dir = _resolved_path(args.scalar_gate_dir) or _discover_named_run(
+        results_root,
+        prefix="continuous_regime_gate_",
+        required_files=SCALAR_GATE_REQUIRED,
+        label="scalar gate run",
+        prefer_tokens=("full",),
+    )
+    mixed_numeric_dir = _resolved_path(args.mixed_numeric_dir) or _discover_real_run_by_config(
+        results_root,
+        label="mixed numeric-remap run",
+        transform_mode="numeric_remap",
+        required_datasets=("adult", "credit_g"),
+        exact_dataset_match=True,
+    )
+    mixed_atlas_dir = _resolved_path(args.mixed_atlas_dir) or _discover_real_run_by_config(
+        results_root,
+        label="mixed atlas-remap run",
+        transform_mode="atlas_numeric_remap",
+        required_datasets=("adult", "credit_g"),
+        exact_dataset_match=False,
+    )
+
+    return ArtifactInputs(
+        synthetic_dir=_require_files(synthetic_dir, SYNTHETIC_REQUIRED, label="Synthetic run"),
+        probability_dir=_require_files(probability_dir, BENCHMARK_ARM_REQUIRED, label="Probability benchmark arm"),
+        single_scale_dir=_require_files(single_scale_dir, BENCHMARK_ARM_REQUIRED, label="Single-scale benchmark arm"),
+        staged_full_dir=_require_files(staged_full_dir, STAGED_REQUIRED, label="Staged full run"),
+        staged_tail_dir=_require_files(staged_tail_dir, STAGED_REQUIRED, label="Staged tail run"),
+        branch_union_dir=_require_files(branch_union_dir, BRANCH_UNION_REQUIRED, label="Branch-union run"),
+        scalar_gate_dir=_require_files(scalar_gate_dir, SCALAR_GATE_REQUIRED, label="Scalar-gate run"),
+        mixed_numeric_dir=_require_files(mixed_numeric_dir, REAL_RUN_REQUIRED, label="Mixed numeric-remap run"),
+        mixed_atlas_dir=_require_files(mixed_atlas_dir, REAL_RUN_REQUIRED, label="Mixed atlas-remap run"),
+    )
 
 PRETTY_DATASET = {
     "magic_telescope": "MagicTelescope",
@@ -247,8 +494,8 @@ def final_auc(summary_df: pd.DataFrame, dataset: str, method: str) -> float:
     return float(rows.iloc[0]["test_auc_mean"])
 
 
-def make_synthetic_summary() -> None:
-    summary = read_csv(SYNTHETIC_DIR / "summary_metrics_aggregate.csv")
+def make_synthetic_summary(inputs: ArtifactInputs) -> None:
+    summary = read_csv(inputs.synthetic_dir / "summary_metrics_aggregate.csv")
     method_order = ["raw_xgb", "budget_xgb", "learned_transform"]
     rows = []
     for regime in SYNTHETIC_REGIME_ORDER:
@@ -269,16 +516,16 @@ def make_synthetic_summary() -> None:
     write_table_csv_and_tex(df, "synthetic_summary", align="llrrrr")
 
 
-def make_continuous_benchmark_tables() -> None:
-    prob_summary = load_summary_table(PROBABILITY_DIR)
-    prob_target = load_target_table(PROBABILITY_DIR)
-    prob_area = load_area_table(PROBABILITY_DIR)
-    single_target = load_target_table(SINGLE_SCALE_DIR)
-    single_area = load_area_table(SINGLE_SCALE_DIR)
+def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
+    prob_summary = load_summary_table(inputs.probability_dir)
+    prob_target = load_target_table(inputs.probability_dir)
+    prob_area = load_area_table(inputs.probability_dir)
+    single_target = load_target_table(inputs.single_scale_dir)
+    single_area = load_area_table(inputs.single_scale_dir)
     staged = pd.concat(
         [
-            read_csv(STAGED_FULL_DIR / "staged_dual_branch_comparison.csv"),
-            read_csv(STAGED_TAIL_DIR / "staged_dual_branch_comparison.csv"),
+            read_csv(inputs.staged_full_dir / "staged_dual_branch_comparison.csv"),
+            read_csv(inputs.staged_tail_dir / "staged_dual_branch_comparison.csv"),
         ],
         ignore_index=True,
     )
@@ -352,7 +599,7 @@ def make_continuous_benchmark_tables() -> None:
                 {
                     "Dataset": pretty_dataset(dataset),
                     "Method": "single_scale_teacher_remap",
-                    "AUC": fmt_auc(final_auc(load_summary_table(SINGLE_SCALE_DIR), dataset, "learned_transform")),
+                    "AUC": fmt_auc(final_auc(load_summary_table(inputs.single_scale_dir), dataset, "learned_transform")),
                     "L95": fmt_leaf(target_leaves(single_target, dataset, "learned_transform", target_fraction=0.95)),
                     "L98": fmt_leaf(target_leaves(single_target, dataset, "learned_transform", target_fraction=0.98)),
                     "L99": fmt_leaf(target_leaves(single_target, dataset, "learned_transform", target_fraction=0.99)),
@@ -407,11 +654,11 @@ def make_heldout_placeholder_table() -> None:
     write_table_csv_and_tex(df, "heldout_validation_placeholder", align="lllllll")
 
 
-def make_mixed_extension_table() -> None:
-    num_target = load_target_table(MIXED_NUMERIC_DIR)
-    num_area = load_area_table(MIXED_NUMERIC_DIR)
-    atlas_target = load_target_table(MIXED_ATLAS_DIR)
-    atlas_area = load_area_table(MIXED_ATLAS_DIR)
+def make_mixed_extension_table(inputs: ArtifactInputs) -> None:
+    num_target = load_target_table(inputs.mixed_numeric_dir)
+    num_area = load_area_table(inputs.mixed_numeric_dir)
+    atlas_target = load_target_table(inputs.mixed_atlas_dir)
+    atlas_area = load_area_table(inputs.mixed_atlas_dir)
     rows = []
     for dataset in ["adult", "credit_g"]:
         raw_l98 = target_leaves(atlas_target, dataset, "raw_xgb", target_fraction=0.98)
@@ -440,14 +687,14 @@ def make_mixed_extension_table() -> None:
     write_table_csv_and_tex(df, "mixed_extension", align="lrrrrrr")
 
 
-def make_ablation_table() -> None:
-    prob_target = load_target_table(PROBABILITY_DIR)
-    gate_target = load_target_table(SCALAR_GATE_DIR)
-    union = read_csv(BRANCH_UNION_DIR / "objective_branch_union_comparison.csv")
+def make_ablation_table(inputs: ArtifactInputs) -> None:
+    prob_target = load_target_table(inputs.probability_dir)
+    gate_target = load_target_table(inputs.scalar_gate_dir)
+    union = read_csv(inputs.branch_union_dir / "objective_branch_union_comparison.csv")
     staged = pd.concat(
         [
-            read_csv(STAGED_FULL_DIR / "staged_dual_branch_comparison.csv"),
-            read_csv(STAGED_TAIL_DIR / "staged_dual_branch_comparison.csv"),
+            read_csv(inputs.staged_full_dir / "staged_dual_branch_comparison.csv"),
+            read_csv(inputs.staged_tail_dir / "staged_dual_branch_comparison.csv"),
         ],
         ignore_index=True,
     )
@@ -467,10 +714,10 @@ def make_ablation_table() -> None:
     write_table_csv_and_tex(df, "ablation_summary", align="lrrrrrr")
 
 
-def make_mechanistic_table() -> None:
-    prob_gain = read_csv(PROBABILITY_DIR / "feature_family_gain_share_aggregate.csv").set_index("dataset")
-    single_gain = read_csv(SINGLE_SCALE_DIR / "feature_family_gain_share_aggregate.csv").set_index("dataset")
-    union_gain = read_csv(BRANCH_UNION_DIR / "feature_family_gain_share_aggregate.csv").set_index("dataset")
+def make_mechanistic_table(inputs: ArtifactInputs) -> None:
+    prob_gain = read_csv(inputs.probability_dir / "feature_family_gain_share_aggregate.csv").set_index("dataset")
+    single_gain = read_csv(inputs.single_scale_dir / "feature_family_gain_share_aggregate.csv").set_index("dataset")
+    union_gain = read_csv(inputs.branch_union_dir / "feature_family_gain_share_aggregate.csv").set_index("dataset")
     rows = []
     for dataset in ["magic_telescope", "phoneme_spectra", "vehicle", "openml_44_spambase"]:
         rows.append(
@@ -488,65 +735,41 @@ def make_mechanistic_table() -> None:
     write_table_csv_and_tex(df, "mechanistic_summary", align="lrrrrrr")
 
 
-def write_artifact_note() -> None:
-    note = textwrap.dedent(
-        f"""
-        # Paper Artifact Note
-
-        This note lists the exact local artifacts used to build the paper draft in `paper/main.tex`.
-
-        ## Result Folders Used
-
-        - `results/learned_coordinates_seed42_20260331_110735`
-        - `results/continuous_benchmark_full/probability`
-        - `results/continuous_benchmark_full/single_scale`
-        - `results/continuous_staged_dual_branch_full`
-        - `results/continuous_staged_dual_branch_tail`
-        - `results/continuous_branch_union_full`
-        - `results/continuous_regime_gate_full`
-        - `results/real_datasets_20260331_000634`
-        - `results/real_datasets_20260331_001541`
-        - `results/real_datasets_20260331_002059`
-        - `results/real_datasets_20260331_111213`
-        - `results/real_datasets_20260331_121514`
-        - `results/real_datasets_20260331_125003`
-        - `results/real_datasets_20260331_odecomp_probability`
-        - `results/real_datasets_20260331_odecomp_single_scale`
-        - `results/real_datasets_20260331_odecomp_light_multiscale`
-        - `results/real_datasets_20260331_120311`
-        - `results/real_datasets_20260331_151253`
-
-        ## Metrics Files Used
-
-        - Synthetic summary numbers: `results/learned_coordinates_seed42_20260331_110735/summary_metrics_aggregate.csv`
-        - Synthetic curves: `results/learned_coordinates_seed42_20260331_110735/tradeoff_curves_aggregate.csv`
-        - Continuous benchmark baseline AUCs: `results/continuous_benchmark_full/probability/summary_table.csv`
-        - Continuous benchmark target leaves: `results/continuous_benchmark_full/probability/rescore/target_sensitivity_aggregate.csv`
-        - Continuous benchmark clipped area: `results/continuous_benchmark_full/probability/rescore/curve_area_aggregate.csv`
-        - Single-scale target leaves and clipped area: `results/continuous_benchmark_full/single_scale/rescore/target_sensitivity_aggregate.csv`, `results/continuous_benchmark_full/single_scale/rescore/curve_area_aggregate.csv`
-        - Staged comparison numbers: `results/continuous_staged_dual_branch_full/staged_dual_branch_comparison.csv`, `results/continuous_staged_dual_branch_tail/staged_dual_branch_comparison.csv`
-        - Branch-union comparison numbers: `results/continuous_branch_union_full/objective_branch_union_comparison.csv`
-        - Scalar-gate target leaves: `results/continuous_regime_gate_full/rescore/target_sensitivity_aggregate.csv`
-        - Mechanistic gain shares: `results/continuous_benchmark_full/probability/feature_family_gain_share_aggregate.csv`, `results/continuous_benchmark_full/single_scale/feature_family_gain_share_aggregate.csv`, `results/continuous_branch_union_full/feature_family_gain_share_aggregate.csv`
-        - Mixed-data target leaves and area: `results/real_datasets_20260331_120311/rescore/target_sensitivity_aggregate.csv`, `results/real_datasets_20260331_120311/rescore/curve_area_aggregate.csv`, `results/real_datasets_20260331_151253/rescore/target_sensitivity_aggregate.csv`, `results/real_datasets_20260331_151253/rescore/curve_area_aggregate.csv`
-        - Development-path narrative numbers: `headline_results.md` files under the append, numeric-remap, teacher-heavy, two-view, and ODE comparison runs listed above
-
-        ## Extracted Numbers by Paper Component
-
-        - Synthetic benchmark table and Figure 2 use exact AUC and target-leaf values from `summary_metrics_aggregate.csv` and curve traces from `tradeoff_curves_aggregate.csv`.
-        - The 7-dataset continuous benchmark table uses raw AUC from `continuous_benchmark_full/probability/summary_table.csv`, L98 target leaves from the probability and single-scale rescore CSVs, and staged L98 values from the staged comparison CSVs.
-        - The mixed-data extension table uses adult and credit-g L98 values from the one-hot numeric-remap and atlas rescore CSVs.
-        - The ablation table uses L98 values from the probability, scalar-gate, branch-union, and staged comparison CSVs.
-        - The mechanism table and Figure 5 use feature-family gain-share aggregates and branch-share aggregates from the probability, single-scale, and branch-union runs.
-
-        ## Missing Pieces
-
-        - No completed held-out result directory matching `results/continuous_heldout_pack_*` was found locally.
-        - The frozen held-out dataset list is recoverable from `run_continuous_heldout_pack.py`, but the quantitative held-out comparison files (`heldout_comparison.csv`, `heldout_default_decision.json`) are missing.
-        - The scalar-gate run contains `loss_gate_lambda` history for a scalar interpolation objective, but no routing-based usage artifact; `gate_usage_by_seed.csv` records only dataset/seed presence, so the paper should not claim expert routing.
-        - No statistical significance tests were found in the repo artifacts. The paper draft leaves those as TODO items.
-        """
-    ).strip()
+def write_artifact_note(inputs: ArtifactInputs) -> None:
+    resolved_inputs = [
+        ("Synthetic benchmark", inputs.synthetic_dir),
+        ("Continuous benchmark probability arm", inputs.probability_dir),
+        ("Continuous benchmark single-scale arm", inputs.single_scale_dir),
+        ("Staged dual-branch full run", inputs.staged_full_dir),
+        ("Staged dual-branch tail run", inputs.staged_tail_dir),
+        ("Branch-union run", inputs.branch_union_dir),
+        ("Scalar-gate run", inputs.scalar_gate_dir),
+        ("Mixed numeric-remap run", inputs.mixed_numeric_dir),
+        ("Mixed atlas-remap run", inputs.mixed_atlas_dir),
+    ]
+    note_lines = [
+        "# Paper Artifact Note",
+        "",
+        "This note records the local run directories used the last time `paper/prepare_artifacts.py` was executed.",
+        "Experiment outputs are generated locally and ignored by git; this file is only a provenance snapshot for the generated paper assets.",
+        "",
+        "## Resolved Inputs",
+        "",
+        *[f"- {label}: `{_display_run_path(path)}`" for label, path in resolved_inputs],
+        "",
+        "## Regeneration",
+        "",
+        "- Recreate or refresh local runs with the scripts under `learned_coordinates/`.",
+        "- Rebuild the paper assets with `uv run python paper/prepare_artifacts.py`.",
+        "- Override discovery with `--synthetic-dir`, `--continuous-benchmark-dir`, `--staged-full-dir`, `--staged-tail-dir`, `--branch-union-dir`, `--scalar-gate-dir`, `--mixed-numeric-dir`, or `--mixed-atlas-dir` when you want to pin specific local runs.",
+        "",
+        "## Missing Pieces",
+        "",
+        "- Held-out validation remains a placeholder until a local `continuous_heldout_pack_*` run is available.",
+        "- The scalar-gate benchmark reports scalar interpolation weights, not expert-routing behavior.",
+        "- This script does not generate statistical significance tests.",
+    ]
+    note = "\n".join(note_lines)
     (GENERATED_DIR / "artifact_note.md").write_text(note + "\n", encoding="utf-8")
 
 
@@ -588,8 +811,8 @@ def plot_conceptual_figure() -> None:
     plt.close(fig)
 
 
-def plot_synthetic_curves() -> None:
-    df = read_csv(SYNTHETIC_DIR / "tradeoff_curves_aggregate.csv")
+def plot_synthetic_curves(inputs: ArtifactInputs) -> None:
+    df = read_csv(inputs.synthetic_dir / "tradeoff_curves_aggregate.csv")
     fig, axes = plt.subplots(1, 3, figsize=(12.0, 3.4), constrained_layout=True)
     for ax, regime in zip(axes, SYNTHETIC_REGIME_ORDER, strict=True):
         subset = df[df["regime"].eq(regime)]
@@ -612,10 +835,10 @@ def plot_synthetic_curves() -> None:
     plt.close(fig)
 
 
-def plot_real_curves() -> None:
-    prob_df = read_csv(PROBABILITY_DIR / "tradeoff_curves_aggregate.csv")
-    single_df = read_csv(SINGLE_SCALE_DIR / "tradeoff_curves_aggregate.csv")
-    staged_df = read_csv(STAGED_FULL_DIR / "tradeoff_curves_aggregate.csv")
+def plot_real_curves(inputs: ArtifactInputs) -> None:
+    prob_df = read_csv(inputs.probability_dir / "tradeoff_curves_aggregate.csv")
+    single_df = read_csv(inputs.single_scale_dir / "tradeoff_curves_aggregate.csv")
+    staged_df = read_csv(inputs.staged_full_dir / "tradeoff_curves_aggregate.csv")
 
     fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.6), constrained_layout=True)
     for ax, dataset in zip(axes, ["magic_telescope", "vehicle"], strict=True):
@@ -666,10 +889,10 @@ def plot_heldout_placeholder() -> None:
     plt.close(fig)
 
 
-def plot_mechanistic_figure() -> None:
-    prob_gain = read_csv(PROBABILITY_DIR / "feature_family_gain_share_aggregate.csv").set_index("dataset")
-    single_gain = read_csv(SINGLE_SCALE_DIR / "feature_family_gain_share_aggregate.csv").set_index("dataset")
-    union_gain = read_csv(BRANCH_UNION_DIR / "feature_family_gain_share_aggregate.csv").set_index("dataset")
+def plot_mechanistic_figure(inputs: ArtifactInputs) -> None:
+    prob_gain = read_csv(inputs.probability_dir / "feature_family_gain_share_aggregate.csv").set_index("dataset")
+    single_gain = read_csv(inputs.single_scale_dir / "feature_family_gain_share_aggregate.csv").set_index("dataset")
+    union_gain = read_csv(inputs.branch_union_dir / "feature_family_gain_share_aggregate.csv").set_index("dataset")
 
     datasets = ["magic_telescope", "vehicle"]
     titles = [pretty_dataset(d) for d in datasets]
@@ -708,19 +931,21 @@ def plot_mechanistic_figure() -> None:
 
 
 def main() -> None:
+    args = build_arg_parser().parse_args()
+    inputs = resolve_artifact_inputs(args)
     ensure_dirs()
-    write_artifact_note()
-    make_synthetic_summary()
-    make_continuous_benchmark_tables()
+    write_artifact_note(inputs)
+    make_synthetic_summary(inputs)
+    make_continuous_benchmark_tables(inputs)
     make_heldout_placeholder_table()
-    make_mixed_extension_table()
-    make_ablation_table()
-    make_mechanistic_table()
+    make_mixed_extension_table(inputs)
+    make_ablation_table(inputs)
+    make_mechanistic_table(inputs)
     plot_conceptual_figure()
-    plot_synthetic_curves()
-    plot_real_curves()
+    plot_synthetic_curves(inputs)
+    plot_real_curves(inputs)
     plot_heldout_placeholder()
-    plot_mechanistic_figure()
+    plot_mechanistic_figure(inputs)
 
 
 if __name__ == "__main__":

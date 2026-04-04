@@ -16,7 +16,8 @@ Methods:
 - `pca`
 - `learned_transform`
 
-Outputs are written under `results/<run_name>/`.
+Outputs are written to the configured run directory.
+If you do not pass `--results-dir`, the runner uses its default timestamped output location.
 The runner is now multi-seed-first: if you do not pass `--seed` or `--seeds`, it runs seeds `42 43 44 45 46`.
 
 ## Commands
