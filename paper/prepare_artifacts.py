@@ -435,6 +435,14 @@ def fmt_share(value: float | str) -> str:
     return f"{value:.3f}"
 
 
+def fmt_delta(value: float | str) -> str:
+    if isinstance(value, str):
+        return value
+    if value is None or not np.isfinite(value):
+        return "n/a"
+    return f"{value:+.5f}"
+
+
 def tex_escape(value: object) -> str:
     text = str(value)
     if text.startswith("\\textbf{"):
@@ -589,9 +597,11 @@ def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
         raw_auc = final_auc(prob_summary, dataset, "raw_xgb")
         budget_l98 = target_leaves(prob_target, dataset, "budget_xgb", target_fraction=0.98)
         prob_l98 = target_leaves(prob_target, dataset, "learned_transform", target_fraction=0.98)
+        prob_a128 = clipped_area(prob_area, dataset, "learned_transform")
         single_l98 = target_leaves(single_target, dataset, "learned_transform", target_fraction=0.98)
         staged_row = staged[staged["dataset"].eq(dataset) & staged["arm"].eq("staged_t8_teacher_remap")].iloc[0]
         staged_l98 = float(staged_row["target_leaves_98"])
+        staged_a128 = float(staged_row["area128"])
         rank_rows.append(
             {
                 "budget_xgb": budget_l98,
@@ -616,6 +626,7 @@ def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
                 "Prob. L98": row_values["Prob. L98"],
                 "Single-scale L98": row_values["Single-scale L98"],
                 "Staged L98": row_values["Staged L98"],
+                "Staged-Prob A128": fmt_delta(staged_a128 - prob_a128),
             }
         )
 
@@ -646,7 +657,7 @@ def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
                     "L95": fmt_leaf(target_leaves(prob_target, dataset, "learned_transform", target_fraction=0.95)),
                     "L98": fmt_leaf(target_leaves(prob_target, dataset, "learned_transform", target_fraction=0.98)),
                     "L99": fmt_leaf(target_leaves(prob_target, dataset, "learned_transform", target_fraction=0.99)),
-                    "A128": fmt_auc(clipped_area(prob_area, dataset, "learned_transform")),
+                    "A128": fmt_auc(prob_a128),
                 },
                 {
                     "Dataset": pretty_dataset(dataset),
@@ -664,7 +675,7 @@ def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
                     "L95": fmt_leaf(float(staged_row["target_leaves_95"])),
                     "L98": fmt_leaf(float(staged_row["target_leaves_98"])),
                     "L99": fmt_leaf(float(staged_row["target_leaves_99"])),
-                    "A128": fmt_auc(float(staged_row["area128"])),
+                    "A128": fmt_auc(staged_a128),
                 },
             ]
         )
@@ -679,12 +690,13 @@ def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
             "Prob. L98": f"{avg_rank['probability_remap']:.2f}",
             "Single-scale L98": f"{avg_rank['single_scale_teacher_remap']:.2f}",
             "Staged L98": f"\\textbf{{{avg_rank['staged_t8_teacher_remap']:.2f}}}",
+            "Staged-Prob A128": "--",
         }
     )
 
     main_df = pd.DataFrame(table_rows)
     detailed_df = pd.DataFrame(detailed_rows)
-    write_table_csv_and_tex(main_df, "continuous_benchmark_main", align="lrrrrr")
+    write_table_csv_and_tex(main_df, "continuous_benchmark_main", align="lrrrrrr")
     write_table_csv_and_tex(detailed_df, "continuous_benchmark_detailed", align="llrrrrr")
 
 
@@ -700,7 +712,7 @@ def make_heldout_table(inputs: ArtifactInputs) -> None:
                     "Prob. L98": "TODO",
                     "Single-scale L98": "TODO",
                     "Staged L98": "TODO",
-                    "Status": "artifact missing locally",
+                    "Staged-Prob A128": "TODO",
                 }
             )
         df = pd.DataFrame(heldout_rows)
@@ -717,7 +729,6 @@ def make_heldout_table(inputs: ArtifactInputs) -> None:
                 "Prob. L98": float(subset.loc["probability_remap", "target_leaves_98"]),
                 "Single-scale L98": float(subset.loc["single_scale_teacher_remap", "target_leaves_98"]),
                 "Staged L98": float(subset.loc["staged_t8_teacher_remap", "target_leaves_98"]),
-                "Union L98": float(subset.loc["branch_union", "target_leaves_98"]),
             }
         )
         rows.append(
@@ -728,7 +739,10 @@ def make_heldout_table(inputs: ArtifactInputs) -> None:
                 "Prob. L98": values["Prob. L98"],
                 "Single-scale L98": values["Single-scale L98"],
                 "Staged L98": values["Staged L98"],
-                "Union L98": values["Union L98"],
+                "Staged-Prob A128": fmt_delta(
+                    float(subset.loc["staged_t8_teacher_remap", "clipped_128_area"])
+                    - float(subset.loc["probability_remap", "clipped_128_area"])
+                ),
             }
         )
     df = pd.DataFrame(rows)

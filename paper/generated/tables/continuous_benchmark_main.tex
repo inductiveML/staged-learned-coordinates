@@ -1,14 +1,14 @@
-\begin{tabular}{lrrrrr}
+\begin{tabular}{lrrrrrr}
 \toprule
-Dataset & Raw AUC & Budget L98 & Prob. L98 & Single-scale L98 & Staged L98 \\
+Dataset & Raw AUC & Budget L98 & Prob. L98 & Single-scale L98 & Staged L98 & Staged-Prob A128 \\
 \midrule
-MagicTelescope & 0.9380 & 588.4 & \textbf{70.0} & 573.6 & \textbf{70.0} \\
-PhonemeSpectra & 0.9551 & 612.5 & 318.5 & 464.0 & \textbf{279.0} \\
-vehicle & 0.9985 & 51.0 & \textbf{14.5} & 50.0 & 16.4 \\
-spambase & 0.9890 & 188.8 & 138.8 & 211.0 & \textbf{101.6} \\
-ailerons & 0.9567 & 134.4 & \textbf{25.6} & 156.8 & \textbf{25.6} \\
-puma32H & 0.9576 & \textbf{41.6} & 44.8 & \textbf{41.6} & 44.8 \\
-cpu\_act & 0.9838 & 130.4 & \textbf{37.4} & 96.2 & \textbf{37.4} \\
-Avg. rank & -- & 3.36 & 1.86 & 3.07 & \textbf{1.71} \\
+MagicTelescope & 0.9380 & 588.4 & \textbf{70.0} & 573.6 & \textbf{70.0} & +0.00001 \\
+PhonemeSpectra & 0.9551 & 612.5 & 318.5 & 464.0 & \textbf{279.0} & +0.00002 \\
+vehicle & 0.9985 & 51.0 & \textbf{14.5} & 50.0 & 16.4 & +0.00623 \\
+spambase & 0.9890 & 188.8 & 138.8 & 211.0 & \textbf{101.6} & +0.00021 \\
+ailerons & 0.9567 & 134.4 & \textbf{25.6} & 156.8 & \textbf{25.6} & +0.00000 \\
+puma32H & 0.9576 & \textbf{41.6} & 44.8 & \textbf{41.6} & 44.8 & +0.00000 \\
+cpu\_act & 0.9838 & 130.4 & \textbf{37.4} & 96.2 & \textbf{37.4} & +0.00006 \\
+Avg. rank & -- & 3.36 & 1.86 & 3.07 & \textbf{1.71} & -- \\
 \bottomrule
 \end{tabular}
