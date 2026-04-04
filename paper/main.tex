@@ -210,13 +210,13 @@ Branch union is the strongest post-hoc safety baseline, but it does not solve th
 
 \subsection{Seven-Dataset Continuous Benchmark}
 
-Table~\ref{tab:continuous-main} summarizes the main continuous benchmark using $\Ltarget$, the cumulative leaves needed to reach $98\%$ of the raw-tree AUC. The final column reports the staged-minus-probability clipped-area delta so that the default-recipe claim is auditable in the main text rather than only through the appendix and figures. We exclude branch union from this table because it is a post-hoc meta-baseline built from both frozen views rather than a single training recipe. Figure~\ref{fig:real-curves} complements the table with prefix curves for MagicTelescope and vehicle.
+Table~\ref{tab:continuous-main} summarizes the main continuous benchmark using $\Ltarget$, the cumulative leaves needed to reach $98\%$ of the raw-tree AUC. The final column reports whether the staged recipe is better, tied, or worse than probability remap on clipped prefix area, so that the default-recipe claim is auditable in the main text rather than only through the appendix and figures. We exclude branch union from this table because it is a post-hoc meta-baseline built from both frozen views rather than a single training recipe. Figure~\ref{fig:real-curves} complements the table with prefix curves for MagicTelescope and vehicle.
 
 \begin{table}[t]
   \centering
   \small
   \resizebox{\linewidth}{!}{\input{generated/tables/continuous_benchmark_main.tex}}
-  \caption{Main seven-dataset continuous benchmark. Lower $\Ltarget$ is better. The bottom row reports average rank across the primary single-recipe methods; the final column reports staged-minus-probability clipped-area deltas, where positive values favor the staged recipe.}
+  \caption{Main seven-dataset continuous benchmark. Lower $\Ltarget$ is better. The bottom row reports average rank across the primary single-recipe methods; the final column reports whether staged is better, tied, or worse than probability remap on $\Aclip$.}
   \label{tab:continuous-main}
 \end{table}
 
@@ -229,13 +229,15 @@ Table~\ref{tab:continuous-main} summarizes the main continuous benchmark using $
 
 Three patterns matter most. First, the staged recipe is the best overall default on this completed benchmark. Its average \Ltarget{} rank is $1.71$, compared with $1.86$ for probability remap, $3.07$ for single-scale teacher remap, and $3.36$ for the budget baseline. Second, the staged method wins or ties on most datasets where late correction matters: it improves PhonemeSpectra from $\Ltarget=318.5$ under probability remap to $279.0$, improves spambase from $138.8$ to $101.6$, and ties probability on ailerons ($25.6$) and cpu\_act ($37.4$). Third, the remaining regressions are limited. On puma32H the staged method gives $44.8$ leaves, slightly worse than the $41.6$ of the budget and single-scale baselines; this is also the clearest raw-anchor edge case, because the budget and single-scale models slightly exceed the raw final AUC even though targets remain defined relative to raw. On vehicle, pure probability is still better on $\Ltarget$ itself ($14.5$ versus $16.4$), but the staged recipe is much better on the later part of the curve.
 
+Branch union deserves one explicit caveat. It can beat the staged recipe on vehicle and edge it on isolated metrics, but it does so as a post-hoc union of two already trained views rather than as a single deployable training recipe. We therefore treat it as a safety meta-baseline, not as the headline default method.
+
 The vehicle example is especially instructive. Probability remap reaches $\Ltarget=14.5$ and clipped area $\Aclip = 0.9897$, but its final AUC is only $0.9918$ and its $L_{0.99}$ is $62.7$. The staged recipe ends with $0.9993$ AUC, improves $\Aclip$ to $0.9959$, and cuts $L_{0.99}$ to $27.4$. This is exactly the role split the staged method was designed to exploit: keep the early geometric simplification from the probability branch, then repair late fidelity with the teacher remap.
 
 MagicTelescope is the opposite edge case. Here the probability branch already captures the main simplification, so stage two mostly stays neutral. Probability remap and the staged recipe both reach $\Ltarget \approx 70$, and both have $\Aclip \approx 0.9203$, while single-scale teacher remap is dramatically worse at $\Ltarget=573.6$. This is why the paper frames the staged method as a default recipe rather than as a universal improvement over pure probability on every continuous dataset.
 
 \subsection{Frozen Held-Out Validation Pack}
 
-We fixed a four-dataset held-out pack before the final analysis. Its frozen date is 2026-04-01, and its datasets are bank32nh, jm1, kc1, and musk. The held-out comparison includes the raw tree, the budgeted tree, probability remap, single-scale teacher remap, the staged recipe, and the post-hoc branch-union baseline.
+We fixed a four-dataset held-out pack before the final analysis. Its frozen date is 2026-04-01, and its datasets are bank32nh, jm1, kc1, and musk. The pack was selected by a metadata-frozen rule over binary, predominantly numeric OpenML datasets with no top-two class reductions. The held-out comparison includes the raw tree, the budgeted tree, probability remap, single-scale teacher remap, the staged recipe, and the post-hoc branch-union baseline.
 
 The held-out run provides both the full comparison table and the prespecified default decision. Under that rule, the staged default passes: it matches or improves the probability-remap arm on \Ltarget{} for all four held-out datasets, matches or improves clipped area on three of four, and shows no catastrophic regression. The clearest held-out gain is on bank32nh, where staged cuts \Ltarget{} from $292.8$ to $162.0$ and improves final AUC from $0.8764$ to $0.8867$. jm1 is essentially a tie on \Ltarget{} with a small final-AUC gain for the staged arm, kc1 is a clear staged win, and musk is saturated at perfect performance for every method and is therefore weak evidence either way. We therefore keep the main claim narrow but no longer leave held-out validation unresolved: the frozen pack is consistent with the staged recipe as the supported default.
 
@@ -243,7 +245,7 @@ The held-out run provides both the full comparison table and the prespecified de
   \centering
   \small
   \resizebox{\linewidth}{!}{\input{generated/tables/heldout_validation.tex}}
-  \caption{Frozen four-dataset held-out validation pack. Lower \Ltarget{} is better. The final column reports staged-minus-probability clipped-area deltas, where positive values favor the staged recipe.}
+  \caption{Frozen four-dataset held-out validation pack. Lower \Ltarget{} is better. The final column reports whether staged is better, tied, or worse than probability remap on $\Aclip$.}
   \label{tab:heldout}
 \end{table}
 

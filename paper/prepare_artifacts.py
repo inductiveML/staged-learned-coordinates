@@ -443,6 +443,16 @@ def fmt_delta(value: float | str) -> str:
     return f"{value:+.5f}"
 
 
+def classify_delta(value: float, *, tolerance: float = 0.0) -> str:
+    if not np.isfinite(value):
+        return "n/a"
+    if value > tolerance:
+        return "better"
+    if value < -tolerance:
+        return "worse"
+    return "tie"
+
+
 def tex_escape(value: object) -> str:
     text = str(value)
     if text.startswith("\\textbf{"):
@@ -626,7 +636,7 @@ def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
                 "Prob. L98": row_values["Prob. L98"],
                 "Single-scale L98": row_values["Single-scale L98"],
                 "Staged L98": row_values["Staged L98"],
-                "Staged-Prob A128": fmt_delta(staged_a128 - prob_a128),
+                "A128 vs Prob.": classify_delta(staged_a128 - prob_a128, tolerance=1e-4),
             }
         )
 
@@ -690,7 +700,7 @@ def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
             "Prob. L98": f"{avg_rank['probability_remap']:.2f}",
             "Single-scale L98": f"{avg_rank['single_scale_teacher_remap']:.2f}",
             "Staged L98": f"\\textbf{{{avg_rank['staged_t8_teacher_remap']:.2f}}}",
-            "Staged-Prob A128": "--",
+            "A128 vs Prob.": "--",
         }
     )
 
@@ -712,7 +722,7 @@ def make_heldout_table(inputs: ArtifactInputs) -> None:
                     "Prob. L98": "TODO",
                     "Single-scale L98": "TODO",
                     "Staged L98": "TODO",
-                    "Staged-Prob A128": "TODO",
+                    "A128 vs Prob.": "TODO",
                 }
             )
         df = pd.DataFrame(heldout_rows)
@@ -739,7 +749,7 @@ def make_heldout_table(inputs: ArtifactInputs) -> None:
                 "Prob. L98": values["Prob. L98"],
                 "Single-scale L98": values["Single-scale L98"],
                 "Staged L98": values["Staged L98"],
-                "Staged-Prob A128": fmt_delta(
+                "A128 vs Prob.": classify_delta(
                     float(subset.loc["staged_t8_teacher_remap", "clipped_128_area"])
                     - float(subset.loc["probability_remap", "clipped_128_area"])
                 ),
