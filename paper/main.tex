@@ -22,17 +22,21 @@
 
 \newcommand{\Ltarget}{\ensuremath{L_{0.98}}}
 \newcommand{\Aclip}{\ensuremath{A_{\le 128}}}
-\newcommand{\TODO}[1]{\textcolor{red}{[TODO: #1]}}
-
 \title{Staged Learned Coordinates for Gradient Boosted Trees on Continuous Tabular Data}
-\author{TODO: authors}
-\date{\today}
+\author{
+Aditya Veer Parmar\\
+Canonical ML\\
+Bangalore, India\\
+\texttt{nakulparmar15@gmail.com}\\
+\url{https://canonical.ml}
+}
+\date{April 4, 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Axis-aligned tree ensembles are powerful on tabular data, but they are highly sensitive to feature coordinates. We study learned coordinate preconditioning for budgeted gradient boosted trees in a setting where the headline question is not final ensemble size, but how much cumulative tree complexity is needed to reach a strong fraction of the raw-tree baseline. On synthetic rotated and lifted problems, learned coordinates cut target-prefix leaf complexity from hundreds of leaves to tens of leaves, while staying neutral on a tree-native piecewise task. On real data, a simple append-style transform is too easy for trees to ignore; a numeric remap architecture is the structural change that makes transfer possible. We then find that no single static objective cleanly unifies continuous real datasets. Probability-based supervision preserves the lift-heavy geometry wins seen on MagicTelescope-like tasks, while teacher-style objectives mainly repair late fidelity on a vehicle-like regime. A scalar loss gate fails by interpolation rather than routing, and branch union is a strong meta-baseline that still remains probability-dominant. Our main result is a staged dual-branch recipe: use a probability-trained branch early to simplify coarse geometry, then switch to teacher remap only for late correction. On the completed 7-dataset continuous benchmark, \texttt{staged\_t8\_teacher\_remap} is the best default by average \Ltarget{} rank. The repo also defines a frozen four-dataset held-out pack, but the completed held-out artifact was not recoverable locally, so the corresponding quantitative validation remains a TODO in this draft rather than a guessed claim. Mixed-data gains are smaller and more inconsistent, which suggests that heterogeneous tabular problems likely need locality or type-aware handling beyond the present recipe.
+Axis-aligned tree ensembles are powerful on tabular data, but they are highly sensitive to feature coordinates. We study learned coordinate preconditioning for budgeted gradient boosted trees in a setting where the headline question is not final ensemble size, but how much cumulative tree complexity is needed to reach a strong fraction of the raw-tree baseline. On synthetic rotated and lifted problems, learned coordinates cut target-prefix leaf complexity from hundreds of leaves to tens of leaves, while staying neutral on a tree-native piecewise task. On real data, a simple append-style transform is too easy for trees to ignore; a numeric remap architecture is the structural change that makes transfer possible. We then find that no single static objective cleanly unifies continuous real datasets. Probability-based supervision preserves the lift-heavy geometry wins seen on MagicTelescope-like tasks, while teacher-style objectives mainly repair late fidelity on a vehicle-like regime. A scalar loss gate fails by interpolation rather than routing, and branch union is a strong meta-baseline that still remains probability-dominant. Our main result is a staged dual-branch recipe: use a probability-trained branch early to simplify coarse geometry, then switch to teacher remap only for late correction. On the completed 7-dataset continuous benchmark, \nolinkurl{staged_t8_teacher_remap} is the best default by average \Ltarget{} rank. On a frozen four-dataset held-out pack, the same staged default passes the repo's scripted decision rule: it matches or improves \Ltarget{} on all four datasets, matches or improves clipped area on three of four, and shows no catastrophic regression against the probability-remap arm. Mixed-data gains are smaller and more inconsistent, which suggests that heterogeneous tabular problems likely need locality or type-aware handling beyond the present recipe.
 \end{abstract}
 
 \section{Introduction}
@@ -43,7 +47,7 @@ This paper studies learned coordinate transforms as \emph{preconditioning} for b
 
 The repo behind this draft already contains completed experiments, plots, and result CSVs for a continuous-data benchmark, synthetic mechanism checks, mixed-data extensions, and several negative ablations. Those artifacts support three main observations. First, tree ensembles are strongly coordinate-sensitive. Second, simply appending learned features is not enough on real data, because trees can ignore the transform. Third, once the transform is forced to act through a numeric remap, the remaining difficulty is not finding a single universal objective, but allocating two different roles across boosting time: early geometric simplification and late fidelity repair.
 
-Our central claim is therefore modest and specific: a staged dual-branch learned-coordinate recipe is a robust default for the \emph{continuous-tabular} slice of boosted-tree problems. The strongest version in the checked artifacts is \texttt{staged\_t8\_teacher\_remap}: an early probability branch followed by a late teacher-remap correction phase. On the completed 7-dataset continuous benchmark it achieves the best average \Ltarget{} rank among the compared learned-coordinate recipes, while avoiding the catastrophic regressions seen in several simpler unification attempts.
+Our central claim is therefore modest and specific: a staged dual-branch learned-coordinate recipe is a robust default for the \emph{continuous-tabular} slice of boosted-tree problems. The strongest version in the checked artifacts is \nolinkurl{staged_t8_teacher_remap}: an early probability branch followed by a late teacher-remap correction phase. On the completed 7-dataset continuous benchmark it achieves the best average \Ltarget{} rank among the compared learned-coordinate recipes, while avoiding the catastrophic regressions seen in several simpler unification attempts.
 
 \begin{figure}[t]
   \centering
@@ -57,9 +61,9 @@ We make four contributions. First, we formalize the paper around complexity-at-t
 
 \section{Related Work}
 
-This paper sits at the intersection of boosted trees, oblique or differentiable tree variants, and representation learning for tabular data. Gradient boosted decision trees remain the main point of comparison because they are the teacher family used throughout this work and the raw baseline that defines our target AUC anchors \citep{TODO_xgboost}. A large literature tries to improve tree expressivity directly, for example with oblique trees or related split families \citep{TODO_oblique_trees}. Another line replaces or relaxes hard tree decisions with differentiable surrogates or neural decision forests \citep{TODO_differentiable_trees}. These approaches change the tree family itself.
+This paper sits at the intersection of boosted trees, oblique or differentiable tree variants, and representation learning for tabular data. Gradient boosted decision trees remain the main point of comparison because they are the teacher family used throughout this work and the raw baseline that defines our target AUC anchors \citep{chen2016xgboost}. A large literature tries to improve tree expressivity directly, for example with oblique trees or related split families \citep{murthy1994oblique}. Another line replaces or relaxes hard tree decisions with differentiable surrogates or neural decision forests \citep{kontschieder2015deep}. These approaches change the tree family itself.
 
-Our focus is different. We keep the downstream learner as a standard axis-aligned boosted ensemble and instead learn a coordinate transform that makes the downstream tree budget more effective. That framing is closer to representation learning or feature learning for tabular models \citep{TODO_tabular_representation,TODO_tabular_dl}, but with a narrower objective: simplify the feature coordinates for a later tree ensemble, not replace the tree ensemble with a general tabular deep model. The method also resembles surrogate-based optimization through non-differentiable objectives, since the transform is trained through a differentiable surrogate fit to a boosted-tree teacher \citep{TODO_surrogate_optimization}.
+Our focus is different. We keep the downstream learner as a standard axis-aligned boosted ensemble and instead learn a coordinate transform that makes the downstream tree budget more effective. That framing is closer to representation learning or feature learning for tabular models \citep{arik2021tabnet,gorishniy2021revisiting}, but with a narrower objective: simplify the feature coordinates for a later tree ensemble, not replace the tree ensemble with a general tabular deep model. The method also resembles teacher-student distillation through a differentiable surrogate, since the transform is updated through a student model that is trained to match views of a boosted-tree teacher \citep{hinton2015distilling}.
 
 The negative results in this repo also distinguish the present work from a more generic ``mixture of tabular experts'' story. The scalar-gate ablation never learns a real routing policy; it only interpolates between losses. Branch union gives a strong safety baseline, but it remains overwhelmingly probability-dominant. That empirical profile points toward a staged allocation of roles across training time, rather than a static one-shot objective that solves every regime.
 
@@ -111,7 +115,7 @@ Neither objective is universally best on real continuous data. Probability super
 
 \subsection{Staged Dual-Branch Recipe}
 
-The main proposal is therefore not a new static loss, but a \emph{staged allocation of roles}. Phase 1 uses the probability branch to simplify coarse geometry early in boosting. Phase 2 then switches to teacher remap only, using the remapped numeric coordinates for late correction without reintroducing a heavy teacher-lift objective. The default variant is \texttt{staged\_t8\_teacher\_remap}, which runs the probability phase for the first eight teacher rounds before switching.
+The main proposal is therefore not a new static loss, but a \emph{staged allocation of roles}. Phase 1 uses the probability branch to simplify coarse geometry early in boosting. Phase 2 then switches to teacher remap only, using the remapped numeric coordinates for late correction without reintroducing a heavy teacher-lift objective. The default variant is \nolinkurl{staged_t8_teacher_remap}, which runs the probability phase for the first eight teacher rounds before switching.
 
 This staged design is motivated directly by the ablations. Scalar blending fails because it only interpolates losses. Branch union is safe but mostly keeps using the probability branch. Teacher-heavy training can overcorrect and damage lift-heavy datasets. Stage allocation gives the two supervision views different jobs at different times.
 
@@ -144,11 +148,11 @@ The tree-native piecewise task is the do-no-harm control. Both the budgeted base
 
 The first real-data lesson is that append-style transforms are too easy for trees to ignore. In the earliest five-dataset append run, the learned transform did not produce a clear complexity-at-target win on any completed real dataset. MagicTelescope stayed near parity with a target ratio of $0.961$, PhonemeSpectra regressed slightly to $1.065$, adult and credit-g stayed at $1.000$, and vehicle was still worse than the budgeted tree with a ratio of $0.976$.
 
-Two later append runs improved vehicle, but only weakly generalized. In \texttt{real\_datasets\_20260331\_001541}, the append model helped PhonemeSpectra at target ratio $0.836$ and vehicle at $0.877$, but it also hurt credit-g with AUC delta $-0.0009$ and target ratio $1.702$. In \texttt{real\_datasets\_20260331\_002059}, the only clear win left was vehicle at $0.877$, and credit-g worsened further to AUC delta $-0.0036$. The append architecture therefore underutilized learned coordinates on the real tasks that mattered.
+Two later append runs improved vehicle, but only weakly generalized. In \nolinkurl{real_datasets_20260331_001541}, the append model helped PhonemeSpectra at target ratio $0.836$ and vehicle at $0.877$, but it also hurt credit-g with AUC delta $-0.0009$ and target ratio $1.702$. In \nolinkurl{real_datasets_20260331_002059}, the only clear win left was vehicle at $0.877$, and credit-g worsened further to AUC delta $-0.0036$. The append architecture therefore underutilized learned coordinates on the real tasks that mattered.
 
 \subsection{Numeric Remap as the Structural Fix}
 
-Switching from append to numeric remap is the first clear breakthrough. In \texttt{real\_datasets\_20260331\_111213}, the learned transform achieved target ratios of $0.117$ on MagicTelescope and $0.634$ on PhonemeSpectra, while vehicle became strongly positive in complexity terms at $0.356$ without crossing the harm threshold. The same run also shows why the real-data story should stay focused on continuous features: adult stayed neutral at $1.000$, and credit-g was still awkward at $2.830$ despite not failing the run-level harm test.
+Switching from append to numeric remap is the first clear breakthrough. In \nolinkurl{real_datasets_20260331_111213}, the learned transform achieved target ratios of $0.117$ on MagicTelescope and $0.634$ on PhonemeSpectra, while vehicle became strongly positive in complexity terms at $0.356$ without crossing the harm threshold. The same run also shows why the real-data story should stay focused on continuous features: adult stayed neutral at $1.000$, and credit-g was still awkward at $2.830$ despite not failing the run-level harm test.
 
 \subsection{Static Objective Split}
 
@@ -162,9 +166,9 @@ Several straightforward unification ideas fail in ways that clarify the final me
 
 The scalar gate fails first. The implemented gate is only a scalar interpolation between probability and teacher losses, not a routing model. Empirically it degrades the strongest tasks: MagicTelescope worsens from $\Ltarget=70.0$ under probability remap to $169.2$, vehicle worsens from $14.5$ to $33.4$, and PhonemeSpectra worsens from $318.5$ to $456.0$. This is a failure of interpolation, not a failed discovery of meaningful expert regimes.
 
-Two-view refinement also fails to solve the vehicle-like regime cleanly. In \texttt{real\_datasets\_20260331\_125003}, the two-view model's average rank is $1.67$ against $1.33$ for the base numeric-remap model, and on vehicle it leaves both the target leaves ($8.7$) and the final AUC ($0.9924$) unchanged relative to the learned-transform arm. It adds machinery without creating a new operating point.
+Two-view refinement also fails to solve the vehicle-like regime cleanly. In \nolinkurl{real_datasets_20260331_125003}, the two-view model's average rank is $1.67$ against $1.33$ for the base numeric-remap model, and on vehicle it leaves both the target leaves ($8.7$) and the final AUC ($0.9924$) unchanged relative to the learned-transform arm. It adds machinery without creating a new operating point.
 
-Teacher-heavy training can actively damage lift-heavy datasets. In \texttt{real\_datasets\_20260331\_121514}, MagicTelescope keeps a strong target ratio of $0.117$ but loses $0.0151$ AUC and shows an enormous lift activity value of $4.751$. The teacher objective can therefore overdrive the transform in a direction that preserves early target complexity while harming final fidelity.
+Teacher-heavy training can actively damage lift-heavy datasets. In \nolinkurl{real_datasets_20260331_121514}, MagicTelescope keeps a strong target ratio of $0.117$ but loses $0.0151$ AUC and shows an enormous lift activity value of $4.751$. The teacher objective can therefore overdrive the transform in a direction that preserves early target complexity while harming final fidelity.
 
 Branch union is the strongest static safety baseline, but it does not solve unification either. On the main benchmark it improves spambase from $\Ltarget=138.8$ to $107.4$ and vehicle from $14.5$ to $10.2$, and it slightly improves MagicTelescope from $70.0$ to $69.8$. But the branch-share analysis shows why this remains partial: the union assigns $97.7\%$ of gain to the probability branch on MagicTelescope, $98.8\%$ on vehicle, $95.1\%$ on spambase, and still $83.5\%$ on PhonemeSpectra. It is a good meta-baseline, but not a balanced static synthesis.
 
@@ -193,26 +197,26 @@ Three patterns matter most. First, the staged recipe is the best overall default
 
 The vehicle example is especially instructive. Probability remap reaches $\Ltarget=14.5$ and clipped area $\Aclip = 0.9897$, but its final AUC is only $0.9918$ and its $L_{0.99}$ is $62.7$. The staged recipe ends with $0.9993$ AUC, improves $\Aclip$ to $0.9959$, and cuts $L_{0.99}$ to $27.4$. This is exactly the role split the staged method was designed to exploit: keep the early geometric simplification from the probability branch, then repair late fidelity with the teacher remap.
 
-MagicTelescope is the opposite edge case. Here the probability branch already captures the main simplification, so stage two mostly stays neutral. Probability remap and the staged recipe both reach $\Ltarget \approx 70$, and both have $\Aclip \approx 0.9203$, while single-scale teacher remap is dramatically worse at $\Ltarget=573.6$. This is why the paper frames \texttt{staged\_t8\_teacher\_remap} as a default recipe rather than a universal improvement over pure probability on every continuous dataset.
+MagicTelescope is the opposite edge case. Here the probability branch already captures the main simplification, so stage two mostly stays neutral. Probability remap and the staged recipe both reach $\Ltarget \approx 70$, and both have $\Aclip \approx 0.9203$, while single-scale teacher remap is dramatically worse at $\Ltarget=573.6$. This is why the paper frames \nolinkurl{staged_t8_teacher_remap} as a default recipe rather than a universal improvement over pure probability on every continuous dataset.
 
 \subsection{Frozen Held-Out Validation Pack}
 
-The repo defines a frozen held-out pack in \texttt{run\_continuous\_heldout\_pack.py}. Its frozen date is 2026-04-01, and its four datasets are bank32nh, jm1, kc1, and musk. The same script specifies the final comparison set: raw\_xgb, budget\_xgb, probability\_remap, \texttt{staged\_t8\_teacher\_remap}, single\_scale\_teacher\_remap, and branch\_union.
+The repo defines a frozen held-out pack in \nolinkurl{run_continuous_heldout_pack.py}. Its frozen date is 2026-04-01, and its four datasets are bank32nh, jm1, kc1, and musk. The same script specifies the final comparison set: raw\_xgb, budget\_xgb, probability\_remap, \nolinkurl{staged_t8_teacher_remap}, single\_scale\_teacher\_remap, and branch\_union.
 
-However, the corresponding result directory was not present locally. In particular, the expected held-out outputs \texttt{heldout\_comparison.csv} and \texttt{heldout\_default\_decision.json} were not recoverable from the checked result folders. Table~\ref{tab:heldout} and Figure~\ref{fig:heldout} therefore remain explicit placeholders. This draft keeps the held-out section because the frozen selection rules and dataset list are reproducible, but it does not invent a validation pass that is not present in the local artifact set.
+The held-out run now provides both the full comparison table and the scripted default decision. Under that rule, the staged default passes: it matches or improves the probability-remap arm on \Ltarget{} for all four held-out datasets, matches or improves clipped area on three of four, and shows no catastrophic regression. The clearest held-out gain is on bank32nh, where staged cuts \Ltarget{} from $292.8$ to $162.0$ and improves final AUC from $0.8764$ to $0.8867$. jm1 is essentially a tie on \Ltarget{} with a small final-AUC gain for the staged arm, and musk is saturated at perfect performance for every method. We therefore keep the main claim narrow but no longer leave held-out validation unresolved: the frozen pack is consistent with the staged recipe as the supported default.
 
 \begin{table}[t]
   \centering
   \small
-  \resizebox{\linewidth}{!}{\input{generated/tables/heldout_validation_placeholder.tex}}
-  \caption{Frozen held-out validation pack. The dataset list is recoverable from the held-out script, but the completed result artifact was missing locally, so every quantitative cell remains a TODO.}
+  \resizebox{\linewidth}{!}{\input{generated/tables/heldout_validation.tex}}
+  \caption{Frozen four-dataset held-out validation pack. Lower \Ltarget{} is better. The staged default is non-worse than probability remap on \Ltarget{} for all four datasets and wins clearly on bank32nh and kc1.}
   \label{tab:heldout}
 \end{table}
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.88\linewidth]{generated/figures/heldout_summary_placeholder.pdf}
-  \caption{Held-out summary placeholder. The figure records the frozen dataset list and the missing-artifact status rather than guessing missing validation numbers.}
+  \includegraphics[width=0.88\linewidth]{generated/figures/heldout_summary.pdf}
+  \caption{Held-out summary. Left: held-out \Ltarget{} by method and dataset. Right: staged-minus-probability deltas for clipped area and final AUC; positive values favor the staged recipe.}
   \label{fig:heldout}
 \end{figure}
 
@@ -247,13 +251,13 @@ On MagicTelescope, the probability arm assigns only $15.1\%$ of gain to remapped
 
 The branch-union statistics show why union is helpful but incomplete. Even after giving both branches to the tree, the gain share assigned to the probability branch is $97.7\%$ on MagicTelescope, $98.8\%$ on vehicle, and $95.1\%$ on spambase. PhonemeSpectra is the most balanced case at $83.5\%$ probability and $16.5\%$ teacher, but even there the probability branch still dominates. Branch union therefore acts more like a guarded probability baseline than a true merger of two equally used views.
 
-The staged comparison itself explains why \emph{teacher remap only} is enough in phase 2. On vehicle, \texttt{staged\_t8\_teacher\_remap} and \texttt{staged\_t8\_teacher\_full} are numerically identical on final AUC ($0.9993$), $\Ltarget$ ($16.4$), $L_{0.99}$ ($27.4$), and clipped area ($0.9959$). On MagicTelescope they are tied to one decimal place on the main metrics. On spambase the two variants are essentially tied at $\Ltarget=101.6$, with a tiny $L_{0.99}$ edge to the full variant. These results suggest that once the early probability phase has already installed the useful lift geometry, phase 2 mainly needs access to the remapped numeric coordinates for correction; carrying the teacher's own lift view forward is not necessary.
+The staged comparison itself explains why \emph{teacher remap only} is enough in phase 2. On vehicle, \nolinkurl{staged_t8_teacher_remap} and \nolinkurl{staged_t8_teacher_full} are numerically identical on final AUC ($0.9993$), $\Ltarget$ ($16.4$), $L_{0.99}$ ($27.4$), and clipped area ($0.9959$). On MagicTelescope they are tied to one decimal place on the main metrics. On spambase the two variants are essentially tied at $\Ltarget=101.6$, with a tiny $L_{0.99}$ edge to the full variant. These results suggest that once the early probability phase has already installed the useful lift geometry, phase 2 mainly needs access to the remapped numeric coordinates for correction; carrying the teacher's own lift view forward is not necessary.
 
 \section{Limitations}
 
 The paper's claim is intentionally narrow, and several limitations follow directly from the checked artifacts.
 
-First, the main empirical support is for continuous binary classification. The benchmark is seven completed continuous datasets, plus a missing held-out pack artifact that has not yet been recovered locally. That is enough to support a continuous-data default recipe, but not enough to justify universal tabular claims.
+First, the main empirical support is for continuous binary classification. The benchmark is seven completed continuous datasets plus a frozen four-dataset held-out pack. That is enough to support a continuous-data default recipe, but not enough to justify universal tabular claims across broader tabular settings.
 
 Second, the mixed-data results are too small and inconsistent to support a broad story. Adult improves under atlas remap, credit-g remains mixed, and the paper therefore treats mixed data as a secondary extension and a limitation.
 
@@ -265,7 +269,7 @@ Fourth, several benchmark decisions are tied to the checked code rather than to 
 
 Axis-aligned boosted trees are coordinate-sensitive, and complexity-at-target makes that sensitivity visible in a way that final ensemble size does not. The checked synthetic artifacts show a clean proof of mechanism: learned coordinates collapse rotated and lifted problems from hundreds of target-prefix leaves to a few dozen, while staying neutral on a tree-native piecewise task. The real-data artifacts show the harder lesson: architecture matters, static objective unification is brittle, and the most robust solution is to allocate different roles across boosting time.
 
-For the continuous-tabular slice, the best supported default in this repo is \texttt{staged\_t8\_teacher\_remap}. It preserves the early geometry wins of the probability branch, uses teacher remap for late correction, and achieves the best average \Ltarget{} rank on the completed 7-dataset benchmark without relying on hype or universal tabular claims. The negative results are part of the contribution: scalar loss gating does not create regimes, branch union remains probability-dominant, two-view refinement does not solve vehicle, and teacher-heavy training can damage lift-heavy data. Those failures explain why the staged recipe works.
+For the continuous-tabular slice, the best supported default in this repo is \nolinkurl{staged_t8_teacher_remap}. It preserves the early geometry wins of the probability branch, uses teacher remap for late correction, and achieves the best average \Ltarget{} rank on the completed 7-dataset benchmark without relying on hype or universal tabular claims. The negative results are part of the contribution: scalar loss gating does not create regimes, branch union remains probability-dominant, two-view refinement does not solve vehicle, and teacher-heavy training can damage lift-heavy data. Those failures explain why the staged recipe works.
 
 \bibliographystyle{plainnat}
 \bibliography{references}
@@ -311,9 +315,5 @@ The two-view refine run is useful mainly as a cautionary example. It adds comple
 \subsection{Teacher-Heavy Schedules}
 
 Teacher-heavy schedules can overfit the wrong part of the curve. The clearest example is MagicTelescope under the capped teacher schedule: it retains an excellent target ratio but loses $0.0151$ final AUC while showing a very large lift activity value. That behavior is one reason the paper emphasizes late teacher \emph{remap} correction rather than a stronger teacher-heavy objective throughout training.
-
-\subsection{Held-Out Validation Gap}
-
-The held-out validation section is included because the script, frozen date, dataset list, and intended comparison methods are all present in the repo. The quantitative outputs are not. The paper therefore keeps the missing-heldout issue explicit instead of silently omitting it or fabricating the result.
 
 \end{document}

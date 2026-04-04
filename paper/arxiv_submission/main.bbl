@@ -1,0 +1,49 @@
+\begin{thebibliography}{6}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Arik and Pfister(2021)]{arik2021tabnet}
+Sercan~O. Arik and Tomas Pfister.
+\newblock Tabnet: Attentive interpretable tabular learning.
+\newblock In \emph{Proceedings of the AAAI Conference on Artificial
+  Intelligence}, volume~35, pages 6679--6687, 2021.
+\newblock \doi{10.1609/aaai.v35i8.16826}.
+
+\bibitem[Chen and Guestrin(2016)]{chen2016xgboost}
+Tianqi Chen and Carlos Guestrin.
+\newblock Xgboost: A scalable tree boosting system.
+\newblock In \emph{Proceedings of the 22nd ACM SIGKDD International Conference
+  on Knowledge Discovery and Data Mining}, pages 785--794, 2016.
+\newblock \doi{10.1145/2939672.2939785}.
+
+\bibitem[Gorishniy et~al.(2021)Gorishniy, Rubachev, Khrulkov, and
+  Babenko]{gorishniy2021revisiting}
+Yury Gorishniy, Ivan Rubachev, Valentin Khrulkov, and Artem Babenko.
+\newblock Revisiting deep learning models for tabular data.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~34, pages 18932--18943, 2021.
+
+\bibitem[Hinton et~al.(2015)Hinton, Vinyals, and Dean]{hinton2015distilling}
+Geoffrey Hinton, Oriol Vinyals, and Jeffrey Dean.
+\newblock Distilling the knowledge in a neural network, 2015.
+\newblock URL \url{https://arxiv.org/abs/1503.02531}.
+
+\bibitem[Kontschieder et~al.(2015)Kontschieder, Fiterau, Criminisi, and
+  Rota~Bul\`o]{kontschieder2015deep}
+Peter Kontschieder, Madalina Fiterau, Antonio Criminisi, and Samuel
+  Rota~Bul\`o.
+\newblock Deep neural decision forests.
+\newblock In \emph{Proceedings of the IEEE International Conference on Computer
+  Vision}, pages 1467--1475, 2015.
+
+\bibitem[Murthy et~al.(1994)Murthy, Kasif, and Salzberg]{murthy1994oblique}
+Sreerama~K. Murthy, Simon Kasif, and Steven~L. Salzberg.
+\newblock A system for induction of oblique decision trees.
+\newblock \emph{Journal of Artificial Intelligence Research}, 2:\penalty0
+  1--32, 1994.
+\newblock \doi{10.1613/jair.63}.
+
+\end{thebibliography}

@@ -56,6 +56,24 @@ REAL_RUN_REQUIRED = (
     "rescore/target_sensitivity_aggregate.csv",
     "rescore/curve_area_aggregate.csv",
 )
+HELDOUT_REQUIRED = (
+    "heldout_comparison.csv",
+    "heldout_default_decision.json",
+)
+HELDOUT_DATASET_ORDER = [
+    "openml_833_bank32nh",
+    "openml_1053_jm1",
+    "openml_1067_kc1",
+    "openml_1116_musk",
+]
+HELDOUT_METHOD_ORDER = [
+    "raw_xgb",
+    "budget_xgb",
+    "probability_remap",
+    "staged_t8_teacher_remap",
+    "single_scale_teacher_remap",
+    "branch_union",
+]
 
 
 @dataclass(frozen=True)
@@ -69,6 +87,7 @@ class ArtifactInputs:
     scalar_gate_dir: Path
     mixed_numeric_dir: Path
     mixed_atlas_dir: Path
+    heldout_dir: Path | None
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -84,6 +103,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--scalar-gate-dir", type=str, default=None)
     parser.add_argument("--mixed-numeric-dir", type=str, default=None)
     parser.add_argument("--mixed-atlas-dir", type=str, default=None)
+    parser.add_argument("--heldout-dir", type=str, default=None)
     return parser
 
 
@@ -186,6 +206,24 @@ def _discover_named_run(
     return _pick_best_candidate(candidates, label=label, prefer_tokens=prefer_tokens, avoid_tokens=avoid_tokens)
 
 
+def _discover_optional_named_run(
+    results_root: Path,
+    *,
+    prefix: str,
+    required_files: Sequence[str],
+    prefer_tokens: Sequence[str] = (),
+    avoid_tokens: Sequence[str] = (),
+) -> Path | None:
+    candidates = [
+        path
+        for path in _result_dirs(results_root)
+        if path.name.startswith(prefix) and _has_required_files(path, required_files)
+    ]
+    if not candidates:
+        return None
+    return _pick_best_candidate(candidates, label=prefix, prefer_tokens=prefer_tokens, avoid_tokens=avoid_tokens)
+
+
 def _load_run_config(run_dir: Path) -> dict[str, Any]:
     config_path = run_dir / "run_config.json"
     if not config_path.exists():
@@ -277,6 +315,11 @@ def resolve_artifact_inputs(args: argparse.Namespace) -> ArtifactInputs:
         required_datasets=("adult", "credit_g"),
         exact_dataset_match=False,
     )
+    heldout_dir = _resolved_path(args.heldout_dir) or _discover_optional_named_run(
+        results_root,
+        prefix="continuous_heldout_pack_",
+        required_files=HELDOUT_REQUIRED,
+    )
 
     return ArtifactInputs(
         synthetic_dir=_require_files(synthetic_dir, SYNTHETIC_REQUIRED, label="Synthetic run"),
@@ -288,6 +331,7 @@ def resolve_artifact_inputs(args: argparse.Namespace) -> ArtifactInputs:
         scalar_gate_dir=_require_files(scalar_gate_dir, SCALAR_GATE_REQUIRED, label="Scalar-gate run"),
         mixed_numeric_dir=_require_files(mixed_numeric_dir, REAL_RUN_REQUIRED, label="Mixed numeric-remap run"),
         mixed_atlas_dir=_require_files(mixed_atlas_dir, REAL_RUN_REQUIRED, label="Mixed atlas-remap run"),
+        heldout_dir=_require_files(heldout_dir, HELDOUT_REQUIRED, label="Held-out run") if heldout_dir is not None else None,
     )
 
 PRETTY_DATASET = {
@@ -459,6 +503,14 @@ def load_area_table(run_dir: Path) -> pd.DataFrame:
 
 def load_summary_table(run_dir: Path) -> pd.DataFrame:
     return read_csv(run_dir / "summary_table.csv")
+
+
+def load_heldout_comparison(run_dir: Path) -> pd.DataFrame:
+    return read_csv(run_dir / "heldout_comparison.csv")
+
+
+def load_heldout_decision(run_dir: Path) -> dict[str, Any]:
+    return json.loads((run_dir / "heldout_default_decision.json").read_text(encoding="utf-8"))
 
 
 def target_leaves(
@@ -636,22 +688,51 @@ def make_continuous_benchmark_tables(inputs: ArtifactInputs) -> None:
     write_table_csv_and_tex(detailed_df, "continuous_benchmark_detailed", align="llrrrrr")
 
 
-def make_heldout_placeholder_table() -> None:
-    heldout_rows = []
-    for dataset in ["openml_833_bank32nh", "openml_1053_jm1", "openml_1067_kc1", "openml_1116_musk"]:
-        heldout_rows.append(
+def make_heldout_table(inputs: ArtifactInputs) -> None:
+    if inputs.heldout_dir is None:
+        heldout_rows = []
+        for dataset in HELDOUT_DATASET_ORDER:
+            heldout_rows.append(
+                {
+                    "Dataset": pretty_dataset(dataset),
+                    "Raw AUC": "TODO",
+                    "Budget L98": "TODO",
+                    "Prob. L98": "TODO",
+                    "Single-scale L98": "TODO",
+                    "Staged L98": "TODO",
+                    "Status": "artifact missing locally",
+                }
+            )
+        df = pd.DataFrame(heldout_rows)
+        write_table_csv_and_tex(df, "heldout_validation", align="lllllll")
+        return
+
+    comparison_df = load_heldout_comparison(inputs.heldout_dir)
+    rows = []
+    for dataset in HELDOUT_DATASET_ORDER:
+        subset = comparison_df[comparison_df["dataset"].eq(dataset)].set_index("method")
+        values = bold_best_numeric_strings(
             {
-                "Dataset": pretty_dataset(dataset),
-                "Raw AUC": "TODO",
-                "Budget L98": "TODO",
-                "Prob. L98": "TODO",
-                "Single-scale L98": "TODO",
-                "Staged L98": "TODO",
-                "Status": "artifact missing locally",
+                "Budget L98": float(subset.loc["budget_xgb", "target_leaves_98"]),
+                "Prob. L98": float(subset.loc["probability_remap", "target_leaves_98"]),
+                "Single-scale L98": float(subset.loc["single_scale_teacher_remap", "target_leaves_98"]),
+                "Staged L98": float(subset.loc["staged_t8_teacher_remap", "target_leaves_98"]),
+                "Union L98": float(subset.loc["branch_union", "target_leaves_98"]),
             }
         )
-    df = pd.DataFrame(heldout_rows)
-    write_table_csv_and_tex(df, "heldout_validation_placeholder", align="lllllll")
+        rows.append(
+            {
+                "Dataset": pretty_dataset(dataset),
+                "Raw AUC": fmt_auc(float(subset.loc["raw_xgb", "final_auc"])),
+                "Budget L98": values["Budget L98"],
+                "Prob. L98": values["Prob. L98"],
+                "Single-scale L98": values["Single-scale L98"],
+                "Staged L98": values["Staged L98"],
+                "Union L98": values["Union L98"],
+            }
+        )
+    df = pd.DataFrame(rows)
+    write_table_csv_and_tex(df, "heldout_validation", align="lrrrrrr")
 
 
 def make_mixed_extension_table(inputs: ArtifactInputs) -> None:
@@ -747,6 +828,8 @@ def write_artifact_note(inputs: ArtifactInputs) -> None:
         ("Mixed numeric-remap run", inputs.mixed_numeric_dir),
         ("Mixed atlas-remap run", inputs.mixed_atlas_dir),
     ]
+    if inputs.heldout_dir is not None:
+        resolved_inputs.append(("Held-out validation run", inputs.heldout_dir))
     note_lines = [
         "# Paper Artifact Note",
         "",
@@ -761,14 +844,15 @@ def write_artifact_note(inputs: ArtifactInputs) -> None:
         "",
         "- Recreate or refresh local runs with the scripts under `learned_coordinates/`.",
         "- Rebuild the paper assets with `uv run python paper/prepare_artifacts.py`.",
-        "- Override discovery with `--synthetic-dir`, `--continuous-benchmark-dir`, `--staged-full-dir`, `--staged-tail-dir`, `--branch-union-dir`, `--scalar-gate-dir`, `--mixed-numeric-dir`, or `--mixed-atlas-dir` when you want to pin specific local runs.",
+        "- Override discovery with `--synthetic-dir`, `--continuous-benchmark-dir`, `--staged-full-dir`, `--staged-tail-dir`, `--branch-union-dir`, `--scalar-gate-dir`, `--mixed-numeric-dir`, `--mixed-atlas-dir`, or `--heldout-dir` when you want to pin specific local runs.",
         "",
         "## Missing Pieces",
         "",
-        "- Held-out validation remains a placeholder until a local `continuous_heldout_pack_*` run is available.",
         "- The scalar-gate benchmark reports scalar interpolation weights, not expert-routing behavior.",
         "- This script does not generate statistical significance tests.",
     ]
+    if inputs.heldout_dir is None:
+        note_lines.insert(-2, "- Held-out validation remains a placeholder until a local `continuous_heldout_pack_*` run is available.")
     note = "\n".join(note_lines)
     (GENERATED_DIR / "artifact_note.md").write_text(note + "\n", encoding="utf-8")
 
@@ -867,25 +951,79 @@ def plot_real_curves(inputs: ArtifactInputs) -> None:
     plt.close(fig)
 
 
-def plot_heldout_placeholder() -> None:
-    fig, ax = plt.subplots(figsize=(7.2, 2.3), constrained_layout=True)
-    ax.axis("off")
-    message = (
-        "Frozen held-out pack datasets: bank32nh, jm1, kc1, musk\n\n"
-        "Expected result directory `results/continuous_heldout_pack_*` was not found locally.\n"
-        "This figure is a placeholder; replace it when the held-out artifact is recovered or regenerated."
+def plot_heldout_summary(inputs: ArtifactInputs) -> None:
+    if inputs.heldout_dir is None:
+        fig, ax = plt.subplots(figsize=(7.2, 2.3), constrained_layout=True)
+        ax.axis("off")
+        message = (
+            "Frozen held-out pack datasets: bank32nh, jm1, kc1, musk\n\n"
+            "Expected result directory `results/continuous_heldout_pack_*` was not found locally.\n"
+            "This figure is a placeholder; replace it when the held-out artifact is recovered or regenerated."
+        )
+        ax.text(
+            0.5,
+            0.5,
+            message,
+            ha="center",
+            va="center",
+            fontsize=11,
+            bbox={"boxstyle": "round,pad=0.5", "facecolor": "#f8f9fa", "edgecolor": "#8d99ae"},
+        )
+        fig.savefig(FIGURES_DIR / "heldout_summary.pdf", bbox_inches="tight")
+        fig.savefig(FIGURES_DIR / "heldout_summary.png", dpi=200, bbox_inches="tight")
+        plt.close(fig)
+        return
+
+    comparison_df = load_heldout_comparison(inputs.heldout_dir)
+    decision = load_heldout_decision(inputs.heldout_dir)
+    methods = ["probability_remap", "staged_t8_teacher_remap", "single_scale_teacher_remap", "branch_union"]
+    datasets = HELDOUT_DATASET_ORDER
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.0, 3.8), constrained_layout=True)
+
+    x = np.arange(len(datasets))
+    width = 0.18
+    for idx, method in enumerate(methods):
+        method_rows = (
+            comparison_df[comparison_df["method"].eq(method)]
+            .set_index("dataset")
+            .reindex(datasets)
+        )
+        offsets = x + (idx - 1.5) * width
+        axes[0].bar(
+            offsets,
+            method_rows["target_leaves_98"].to_numpy(dtype=float),
+            width=width,
+            label=METHOD_LABEL.get(method, method),
+            color=METHOD_COLOR.get(method, "#666666"),
+        )
+    axes[0].set_xticks(x, [pretty_dataset(dataset) for dataset in datasets], rotation=20, ha="right")
+    axes[0].set_ylabel(r"$L_{0.98}$")
+    axes[0].set_title("Held-out target complexity")
+
+    deltas = pd.DataFrame(decision["datasets"]).set_index("dataset").reindex(datasets)
+    axes[1].axhline(0.0, color="#8d99ae", lw=1.0)
+    axes[1].bar(
+        x - 0.16,
+        deltas["clip128_delta"].to_numpy(dtype=float),
+        width=0.32,
+        color="#72b7b2",
+        label="staged - probability A128",
     )
-    ax.text(
-        0.5,
-        0.5,
-        message,
-        ha="center",
-        va="center",
-        fontsize=11,
-        bbox={"boxstyle": "round,pad=0.5", "facecolor": "#f8f9fa", "edgecolor": "#8d99ae"},
+    axes[1].bar(
+        x + 0.16,
+        deltas["final_auc_delta"].to_numpy(dtype=float),
+        width=0.32,
+        color="#e45756",
+        label="staged - probability final AUC",
     )
-    fig.savefig(FIGURES_DIR / "heldout_summary_placeholder.pdf", bbox_inches="tight")
-    fig.savefig(FIGURES_DIR / "heldout_summary_placeholder.png", dpi=200, bbox_inches="tight")
+    axes[1].set_xticks(x, [pretty_dataset(dataset) for dataset in datasets], rotation=20, ha="right")
+    axes[1].set_title("Staged vs probability deltas")
+    axes[1].legend(frameon=False, fontsize=8)
+
+    axes[0].legend(frameon=False, fontsize=7, ncols=2)
+    fig.savefig(FIGURES_DIR / "heldout_summary.pdf", bbox_inches="tight")
+    fig.savefig(FIGURES_DIR / "heldout_summary.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -937,14 +1075,14 @@ def main() -> None:
     write_artifact_note(inputs)
     make_synthetic_summary(inputs)
     make_continuous_benchmark_tables(inputs)
-    make_heldout_placeholder_table()
+    make_heldout_table(inputs)
     make_mixed_extension_table(inputs)
     make_ablation_table(inputs)
     make_mechanistic_table(inputs)
     plot_conceptual_figure()
     plot_synthetic_curves(inputs)
     plot_real_curves(inputs)
-    plot_heldout_placeholder()
+    plot_heldout_summary(inputs)
     plot_mechanistic_figure(inputs)
 
 
