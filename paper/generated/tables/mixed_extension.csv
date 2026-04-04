@@ -1,0 +1,3 @@
+Dataset,Raw L98,Budget L98,Numeric remap L98,Atlas L98,Numeric A128,Atlas A128
+adult,356.3,308.7,308.7,\textbf{214.7},0.8909,0.8970
+credit-g,249.3,225.3,\textbf{194.5},211.3,0.7269,0.7340
