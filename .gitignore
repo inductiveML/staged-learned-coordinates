@@ -11,5 +11,12 @@ paper/*.fls
 paper/*.log
 paper/*.out
 paper/*.pdf
+paper/arxiv_submission/
+paper/arxiv_submission_*.tar.gz
+paper/generated/artifact_note.md
+paper/generated/figures/*.png
+paper/generated/figures/*placeholder*
+paper/generated/tables/*.csv
+paper/generated/tables/*placeholder*
 
 results/
