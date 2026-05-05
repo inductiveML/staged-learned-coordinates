@@ -1,10 +1,33 @@
 # Staged Learned Coordinates
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20033698.svg)](https://doi.org/10.5281/zenodo.20033698)
+
 This repository contains the learned-coordinate code and paper draft for:
 
 `Staged Learned Coordinates for Gradient Boosted Trees on Continuous Tabular Data`
 
 The scope is intentionally narrow. The main claim is a robust default recipe for the continuous-tabular slice of boosted-tree problems, centered on complexity-at-target metrics rather than final ensemble size.
+
+## Paper
+
+The paper is:
+
+`Staged Learned Coordinates for Gradient Boosted Trees on Continuous Tabular Data`
+
+Canonical DOI: [10.5281/zenodo.20033698](https://doi.org/10.5281/zenodo.20033698)
+
+Recommended public-release artifacts:
+
+- Zenodo preprint record with a DOI
+- GitHub repository for code and reproducibility
+- PDF artifact: `paper/main.pdf`
+- Source artifact: `paper/arxiv_submission_20260404.tar.gz`
+
+The repo includes a release checklist at `RELEASE_CHECKLIST.md` and copy-paste Zenodo metadata at `paper/ZENODO_METADATA.md`.
+
+## License
+
+Code in this repository is released under the MIT License. The paper is released through Zenodo under CC BY 4.0.
 
 ## Layout
 

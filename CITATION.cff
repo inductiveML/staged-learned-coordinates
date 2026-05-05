@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it using the metadata below."
+title: "Staged Learned Coordinates for Gradient Boosted Trees on Continuous Tabular Data"
+authors:
+  - family-names: "Parmar"
+    given-names: "Aditya Veer"
+    affiliation: "Canonical ML"
+    email: "aditya@canonical.ml"
+doi: "10.5281/zenodo.20033698"
+url: "https://doi.org/10.5281/zenodo.20033698"
+repository-code: "https://github.com/avp1598/staged-learned-coordinates"
+date-released: "2026-05-05"
